@@ -19,9 +19,15 @@ def retry_request(method, url, attempts=3, delay=2, **kwargs):
     Generic retry wrapper for GET / HEAD requests
     """
 
+    headers = kwargs.pop("headers", {})
+    headers.setdefault(
+        "User-Agent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/122.0 Safari/537.36",
+    )
     for i in range(1, attempts + 1):
         try:
-            resp = requests.request(method, url, timeout=25, **kwargs)
+            resp = requests.request(method, url, timeout=25, headers=headers, **kwargs)
 
             # Accept 200 and 302 for redirect cases
             if resp.status_code in (200, 302):
@@ -37,33 +43,145 @@ def retry_request(method, url, attempts=3, delay=2, **kwargs):
     return None
 
 
+# ---------------- LINK UNWRAPPING ---------------- #
+
+import re as _re
+
+# Ad-wrapper domains that hide a real TeraBox share code behind /v/CODE
+WRAPPER_DOMAINS = (
+    "teraboxlinke.com",
+    "tera.cybernewhub.com",
+)
+
+# Domains to try when resolving a share code (some APIs prefer certain hosts)
+CANONICAL_DOMAINS = (
+    "1024terabox.com",
+    "terabox.com",
+    "www.terabox.app",
+    "teraboxapp.com",
+)
+
+
+def normalize_terabox_url(url: str) -> list[str]:
+    """
+    Convert any supported TeraBox link (including ad-wrapper links like
+    teraboxlinke.com/v/CODE) into a list of canonical share URLs to try.
+    """
+    code = None
+    m = _re.search(r"/(?:s|v)/([A-Za-z0-9_-]+)", url)
+    if m:
+        code = m.group(1)
+    else:
+        m = _re.search(r"surl=([A-Za-z0-9_-]+)", url)
+        if m:
+            code = "1" + m.group(1)
+
+    is_wrapper = any(d in url for d in WRAPPER_DOMAINS)
+
+    if code:
+        candidates = [f"https://{d}/s/{code}" for d in CANONICAL_DOMAINS]
+        if not is_wrapper:
+            # try the original URL first, then canonical fallbacks
+            return [url] + [c for c in candidates if c != url]
+        return candidates
+
+    return [url]
+
+
 # ---------------- MAIN API HANDLER ---------------- #
+
+# Local self-hosted terabox-gateway (https://github.com/saahiyo/terabox-gateway)
+import os as _os
+
+GATEWAY_URL = _os.environ.get("GATEWAY_URL", "http://127.0.0.1:5100")
+
+
+def _get_data_via_gateway(url: str):
+    """
+    Resolve via the local self-hosted terabox-gateway.
+    Response: {status: success, files: [{filename, size, size_bytes,
+               link/download_link, thumbnail, ...}]}
+    """
+    try:
+        api_url = f"{GATEWAY_URL}/api?url={quote(url, safe='')}&resolve=true"
+        print("GATEWAY REQUEST:", api_url)
+        res = requests.get(api_url, timeout=60)
+        data = res.json()
+        if data.get("status") != "success" or not data.get("files"):
+            print("Gateway: no result -", str(data)[:200])
+            return None
+        f = data["files"][0]
+        dlink = f.get("link") or f.get("download_link") or f.get("dlink")
+        if not dlink:
+            print("Gateway: file entry has no download link")
+            return None
+        thumb = f.get("thumbnail") or None
+        if isinstance(thumb, dict):
+            thumb = next(iter(thumb.values()), None)
+        return {
+            "file_name": f.get("filename", "video.mp4"),
+            "size": f.get("size") or get_formatted_size(f.get("size_bytes", 0)),
+            "sizebytes": int(f.get("size_bytes", 0) or 0),
+            "thumb": thumb,
+            "direct_link": dlink,
+            "link": dlink,
+        }
+    except Exception as e:
+        print("Gateway error:", e)
+        return None
+
 
 def get_data(url: str):
     """
-    Fetch Terabox file data via the API configured in config.py
-    (TERABOX_API_BASE / TERABOX_API_TOKEN -> TERABOX_API_TEMPLATE).
-    Includes retry for API call + redirect resolution.
+    Fetch Terabox file data. Resolution order:
+      1. Local self-hosted terabox-gateway (most reliable, needs ndus cookie)
+      2. Public API configured in config.py (TERABOX_API_TEMPLATE)
     """
 
-    api_url = TERABOX_API_TEMPLATE.format(url=quote(url, safe=""))
+    # -------- Try local gateway first -------- #
+    for candidate in normalize_terabox_url(url):
+        result = _get_data_via_gateway(candidate)
+        if result:
+            print("Resolved via local gateway")
+            return result
 
-    print("\nREQUESTING API:", api_url)
+    print("Gateway failed, falling back to public API...")
 
-    # -------- Retry API Call -------- #
-    res = retry_request("GET", api_url, attempts=3, delay=2)
+    data = None
+    for candidate in normalize_terabox_url(url):
+        api_url = TERABOX_API_TEMPLATE.format(url=quote(candidate, safe=""))
+        print("\nREQUESTING API:", api_url)
 
-    if not res:
-        print("API failed after retries")
-        return False
+        res = retry_request("GET", api_url, attempts=2, delay=2)
+        if not res:
+            print("API failed after retries for", candidate)
+            continue
 
-    print("API STATUS:", res.status_code)
+        print("API STATUS:", res.status_code)
 
-    # -------- Decode JSON -------- #
-    try:
-        data = res.json()
-    except Exception as e:
-        print("JSON parse error:", e)
+        try:
+            parsed = res.json()
+        except Exception as e:
+            print("JSON parse error:", e)
+            continue
+
+        # Consider it a hit only if the response carries usable info
+        has_info = False
+        if isinstance(parsed, dict):
+            if parsed.get("directlink") or parsed.get("direct_link"):
+                has_info = True
+            else:
+                for k, v in parsed.items():
+                    if "Extracted Info" in str(k) and isinstance(v, list) and v:
+                        has_info = True
+                        break
+        if has_info:
+            data = parsed
+            break
+        print("No usable info for", candidate, "- trying next domain...")
+
+    if data is None:
+        print("All candidate URLs failed")
         return False
 
     print("API RAW RESPONSE:", str(data)[:500])
@@ -109,6 +227,17 @@ def get_data(url: str):
                         fast_link = v
                     elif "Thumb" in ks:
                         thumb = v
+
+    # Thumbnail may be a dict of sizes -> pick the largest
+    if isinstance(thumb, dict):
+        for size_key in ("850x580", "360x270", "140x90"):
+            if thumb.get(size_key):
+                thumb = thumb[size_key]
+                break
+        else:
+            thumb = next(iter(thumb.values()), None) if thumb else None
+    if thumb is not None and not isinstance(thumb, str):
+        thumb = None
 
     if not fast_link:
         print("Missing direct link in API response")
