@@ -24,7 +24,8 @@ from tools import (
     is_user_on_chat,
 )
 
-bot = TelegramClient("tele", API_ID, API_HASH)
+# Session name: "downloader" (personal-use bot)
+bot = TelegramClient("downloader", API_ID, API_HASH)
 
 db = redis.Redis(
     host=HOST,
@@ -97,45 +98,23 @@ async def user_info(m: UpdateNewMessage):
 async def command_help(m: UpdateNewMessage):
     help_text = """
 ┏━━━━━━━━━━⍟
-┃ 𝘼𝙫𝙖𝙞𝙡𝙖𝙗𝙡𝙚 𝘾𝙤𝙢𝙢𝙖𝙣𝙙𝙨
+┃ 📥 Downloader — Commands
 ┗━━━━━━━━━━━━━━━━━⍟
 
-/start - Start the bot and receive a welcome message.
+/start - Start the bot.
 /info or /id - Get your user information.
-/redeem <gift_code> - Redeem a gift code for premium access.
-/cmds, or /help to view available cmds 
-/plan - To check availabe plan
+/ping - Check bot response time.
+/cmds or /help - Show this message.
 
-Directly share me the link i will share you the video with direct link
-
-For premium contact @abdul97233
+Just send me a TeraBox link and I'll download the video for you 🚀
 """
 
     await m.reply(
-        help_text,  # Changed from reply_text to help_text
+        help_text,
         link_preview=False,
         parse_mode="markdown",
-        buttons=[
-            [
-                Button.url(
-                    "Website Source Code", url="https://github.com/Abdul97233/TeraBox-Downloader-Bot"
-                ),
-                Button.url(
-                    "Bot Source Code",
-                    url="https://github.com/Abdul97233/TeraBox-Downloader-Bot",
-                ),
-            ],
-            [
-                Button.url("Channel ", url="https://t.me/NTMpro"),
-                Button.url("Group ", url="https://t.me/NTMchat"),
-            ],
-            [
-                Button.url("Owner ", url="https://t.me/abdul97233"),
-            ],
-        ],
     )
 
-    
 
 # Define /ping command to check bot's latency
 @bot.on(
@@ -157,7 +136,7 @@ async def ping_pong(m: UpdateNewMessage):
 # Generate gift codes
 @bot.on(
     events.NewMessage(
-        pattern="/gc (\d+)",
+        pattern=r"/gc (\d+)",
         incoming=True,
         outgoing=False,
         from_users=ADMINS,
@@ -254,32 +233,6 @@ async def redeem_gift_code(m: UpdateNewMessage):
     else:
         await m.reply("Invalid or expired gift code.")
 
-# Define /broadcast command to allow admins to send broadcast messages
-@bot.on(
-    events.NewMessage(
-        pattern="/broadcast",
-        incoming=True,
-        outgoing=False,
-        from_users=ADMINS,  # Only allow admins to use this command
-    )
-)
-async def broadcast_message(m: UpdateNewMessage):
-    # Extract the broadcast message from the command
-    broadcast_text = m.text.split("/broadcast", 1)[1].strip()
-    
-    # Fetch all users who have interacted with the bot
-    all_users = await bot.get_participants(-1001336746488)  # Replace with your group ID
-    
-    # Iterate through all users and send the broadcast message
-    for user in all_users:
-        try:
-            await bot.send_message(user.id, broadcast_text)
-        except Exception as e:
-            print(f"Failed to send broadcast to user {user.id}: {e}")
-
-    await m.reply("Broadcast sent successfully!")
-
-
 # Define start command to check user's plan and send welcome message accordingly
 # @bot.on(
 #     events.NewMessage(
@@ -341,73 +294,44 @@ async def broadcast_message(m: UpdateNewMessage):
 )
 async def start(m: UpdateNewMessage):
     user_id = m.sender_id
-    user = await bot.get_entity(user_id)
-    name = user.first_name
-    username = user.username if user.username else "-"
-    
-    admin_message = f"User started the bot:\nName: {name}\nUsername: @{username}\nUser ID: {user_id}"
-    for admin_id in ADMINS:
-        await bot.send_message(admin_id, admin_message)
-    
-    if db.sismember(PREMIUM_USERS_KEY, user_id):
-        # Premium user
+
+    if user_id in ADMINS:
         reply_text = """
 ┏━━━━━━━━━━⍟
-┃ 𝐍𝐓𝐌 𝐓𝐞𝐫𝐚 𝐁𝐨𝐱 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐞𝐫 𝐁𝐨𝐭
+┃ 📥 Downloader
 ┗━━━━━━━━━━━━━━━━━⍟
 ╔══════════⍟
-┃🌟 Welcome! 🌟
+┃🌟 Welcome back, boss! 🌟
 ┃
-┃Excited to introduce Tera Box video downloader bot! 🤖 
-┃Simply share the terabox link, and voila! 
-┃Your desired video will swiftly start downloading. 
+┃Just send me a TeraBox link
+┃and I'll download the video for you.
 ┃It's that easy! 🚀
 ╚═════════════════⍟
-Do /help or /cmds - Display available commands.
-
-[『 𝗡⋆𝗧⋆𝗠 』](https://t.me/NTMpro) 
+Do /help or /cmds to see all commands.
 """
     else:
-        # Free user
+        # Notify the owner when a stranger starts the bot
+        user = await bot.get_entity(user_id)
+        name = user.first_name
+        username = user.username if user.username else "-"
+        admin_message = f"⚠️ Stranger started the bot:\nName: {name}\nUsername: @{username}\nUser ID: {user_id}"
+        for admin_id in ADMINS:
+            try:
+                await bot.send_message(admin_id, admin_message)
+            except Exception as e:
+                print(f"Failed to notify admin {admin_id}: {e}")
+
         reply_text = """
-┏━━━━━━━━━━⍟
-┃ 𝐅𝐑𝐄𝐄 𝐔𝐒𝐄𝐑 
-┗━━━━━━━━━━━━━━━━━⍟
-╔══════════⍟ 
-┃ As a free user, 
-┃ you're not approved to access the full capabilities of this bot.
-┃
-┃ Upgrade to premium or utilize.
-┃
-┃ /cmds, or /help to view available cmds 
-┃ /id or /info - To check your details
-┃ /plan - To check availabe plan 
-╚═════════════════⍟
-For subscription inquiries, contact @abdul97233.
+⛔ This is a personal downloader bot.
+Access is restricted to the owner only.
 """
     await m.reply(
         reply_text,
         link_preview=False,
         parse_mode="markdown",
-        buttons=[
-            [
-                Button.url(
-                    "Website Source Code", url="https://github.com/Abdul97233/TeraBox-Downloader-Bot"
-                ),
-                Button.url(
-                    "Bot Source Code",
-                    url="https://github.com/Abdul97233/TeraBox-Downloader-Bot",
-                ),
-            ],
-            [
-                Button.url("Channel ", url="https://t.me/NTMpro"),
-                Button.url("Group ", url="https://t.me/NTMchat"),
-            ],
-            [
-                Button.url("Owner ", url="https://t.me/abdul97233"),
-            ],
-        ],
     )
+
+
 # Handler for when a user joins the chat
 @bot.on(events.ChatAction)
 async def user_joined(event):
@@ -438,7 +362,7 @@ async def remove(m: UpdateNewMessage):
         await m.reply(f"{user_id} is not in the list.")
         
 
-# Define /plan command to display premium plans and payment methods
+# Define /plan command (personal bot - no paid plans)
 @bot.on(
     events.NewMessage(
         pattern="/plan",
@@ -447,30 +371,11 @@ async def remove(m: UpdateNewMessage):
     )
 )
 async def display_plan(m: UpdateNewMessage):
-    plan_text = """
-┏━━━━━━━━━━⍟
-┃ 𝐓𝐄𝐑𝐀 𝐁𝐎𝐗 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐁𝐎𝐓 𝐩𝐥𝐚𝐧
-┗━━━━━━━━━━━━━━━━━⍟
+    await m.reply(
+        "\U0001F4E5 **Downloader** is a personal bot.\nNo plans, no payments \u2014 owner only. \U0001F60E",
+        parse_mode="markdown",
+    )
 
-Membership Plans:
-1. Rs. 100 for 10 days
-2. Rs. 60 for 4 days
-3. Rs. 30 for 2 days
-4. Rs. 20 for 1 day
-
-Payment Methods Available:
-- UPI
-- Esewa
-- Khalti
-- Phone Pay
-- Fone Pay
-- PayPal
-
-Note: Nepal and India all payment accepted.
-
-To purchase premium, send a message to @Abdul97233.
-"""
-    await m.reply(plan_text, parse_mode="markdown")
 
 # Define premium user promotion command
 @bot.on(
@@ -544,7 +449,8 @@ async def de(m: UpdateNewMessage):
         await m.reply(f"{user_id} is not a premium user.")
 
 
-# Add premium user check for handling message
+# Personal-use mode: only the owner(s) in ADMINS can use the bot.
+# No premium checks, no cooldowns, no forced channel joins.
 @bot.on(
     events.NewMessage(
         incoming=True,
@@ -556,8 +462,10 @@ async def de(m: UpdateNewMessage):
 )
 async def get_message(m: Message):
     user_id = m.sender_id
-    if db.sismember(PREMIUM_USERS_KEY, user_id):
+    if user_id in ADMINS or db.sismember(PREMIUM_USERS_KEY, user_id):
         asyncio.create_task(handle_message(m))
+    else:
+        await m.reply("⛔ This is a personal bot. Access denied.")
 
 
 async def handle_message(m: Message):
@@ -565,26 +473,18 @@ async def handle_message(m: Message):
     url = get_urls_from_string(m.text)
     if not url:
         return await m.reply("Please enter a valid url.")
-    check_if = await is_user_on_chat(bot, "@NTMpro", m.peer_id)
-    if not check_if:
-        return await m.reply("Please join @NTMpro then send me the link again.")
-    check_if = await is_user_on_chat(bot, "@NTMchat", m.peer_id)
-    if not check_if:
-        return await m.reply(
-            "Please join @NTMchat then send me the link again."
-        )
-    
+
+    # Personal mode: owner is exempt from spam cooldowns and hourly limits
+    is_owner = m.sender_id in ADMINS
+
     is_spam = db.get(m.sender_id)
-    if is_spam and m.sender_id not in [803003146]:
-        if db.sismember(PREMIUM_USERS_KEY, m.sender_id):
-            return await m.reply("You are spamming. Please wait 30 seconds and try again.")
-        else:
-            return await m.reply("You are spamming. Please wait 1 minute and try again.")
-    else:
-        hm = await m.reply("Sending you the media wait...")
-        count = db.get(f"check_{m.sender_id}")
-        if count and int(count) > 5:
-            return await hm.edit("You are limited now. Please come back after 2 hours or use another account.")
+    if is_spam and not is_owner:
+        return await m.reply("You are spamming. Please wait 1 minute and try again.")
+
+    hm = await m.reply("⏳ Downloading your media, please wait...")
+    count = db.get(f"check_{m.sender_id}")
+    if not is_owner and count and int(count) > 5:
+        return await hm.edit("You are limited now. Please come back after 2 hours.")
 
     shorturl = extract_code_from_url(url)
     if not shorturl:
@@ -630,9 +530,11 @@ async def handle_message(m: Message):
         return await hm.edit(
             f"Sorry! File is not supported for now. I can download only .mp4, .mkv and .webm files."
         )
-    if int(data["sizebytes"]) > 524288000 and m.sender_id not in [803003146]:
+    # Telegram hard limit ~2GB; owner gets full limit, others capped at 500MB
+    max_size = 2097152000 if m.sender_id in ADMINS else 524288000
+    if int(data["sizebytes"]) > max_size:
         return await hm.edit(
-            f"Sorry! File is too big. I can download only 500MB and this file is of {data['size']} ."
+            f"Sorry! File is too big ({data['size']}). Max supported size is {get_formatted_size(max_size)}."
         )
 
     start_time = time.time()
@@ -683,7 +585,7 @@ async def handle_message(m: Message):
             progress_callback=progress_bar,
             caption=f"""
 ┏━━━━━━━━━━⍟
-┃ 𝐍𝐓𝐌 𝐓𝐞𝐫𝐚 𝐁𝐨𝐱 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐞𝐫 𝐁𝐨𝐭
+┃ 📥 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐞𝐫
 ┗━━━━━━━━━━━━━━━━━⍟
 ╔══════════⍟
 ╟➣𝙁𝙞𝙡𝙚 𝙉𝙖𝙢𝙚: `{data['file_name']}`
@@ -693,7 +595,6 @@ async def handle_message(m: Message):
 ╟➣𝗨𝘀𝗲𝗿𝗻𝗮𝗺𝗲: {user_username}
 ╟➣𝐓𝐨𝐭𝐚𝐥 𝐓𝐢𝐦𝐞 𝐓𝐚𝐤𝐞𝐧: {total_time} sec
 ╚═════════════════⍟
-         @NTMpro
 """,
             supports_streaming=True,
             spoiler=True,
@@ -714,7 +615,7 @@ async def handle_message(m: Message):
             download,
             caption=f"""
 ┏━━━━━━━━━━⍟
-┃ 𝐍𝐓𝐌 𝐓𝐞𝐫𝐚 𝐁𝐨𝐱 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐞𝐫 𝐁𝐨𝐭
+┃ 📥 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐞𝐫
 ┗━━━━━━━━━━━━━━━━━⍟
 ╔══════════⍟
 ╟➣𝙁𝙞𝙡𝙚 𝙉𝙖𝙢𝙚: `{data['file_name']}`
@@ -724,7 +625,6 @@ async def handle_message(m: Message):
 ╟➣𝗨𝘀𝗲𝗿𝗻𝗮𝗺𝗲: {user_username}
 ╟➣𝐓𝐨𝐭𝐚𝐥 𝐓𝐢𝐦𝐞 𝐓𝐚𝐤𝐞𝐧: {total_time} sec
 ╚═════════════════⍟
-         @NTMpro
 
 """,
             progress_callback=progress_bar,

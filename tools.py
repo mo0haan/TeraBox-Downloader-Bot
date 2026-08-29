@@ -17,26 +17,24 @@ def check_url_patterns(url: str) -> bool:
     bool: True if the URL matches a known pattern, False otherwise.
     """
     patterns = [
-        r"ww\.mirrobox\.com",
-        r"www\.nephobox\.com",
-        r"freeterabox\.com",
-        r"www\.freeterabox\.com",
-        r"1024tera\.com",
-        r"4funbox\.co",
-        r"www\.4funbox\.com",
+        # Generic: any terabox-style domain (terabox.com, teraboxapp.com,
+        # teraboxlink.com, teraboxlinke.com, 1024terabox.com, terasharelink...)
+        r"tera[a-z0-9]*box[a-z0-9]*\.[a-z]+",
+        r"terabox\.[a-z]+",
+        r"terasharelink\.[a-z]+",
+        r"terafileshare\.[a-z]+",
+        r"teraboxshare\.[a-z]+",
+        r"1024tera[a-z0-9]*\.[a-z]+",
+        # Known mirrors
         r"mirrobox\.com",
         r"nephobox\.com",
-        r"terabox\.app",
-        r"terabox\.com",
-        r"www\.terabox\.ap",
-        r"www\.terabox\.com",
-        r"www\.1024tera\.co",
-        r"www\.momerybox\.com",
-        r"teraboxapp\.com",
+        r"freeterabox\.com",
+        r"4funbox\.co",
         r"momerybox\.com",
         r"tibibox\.com",
-        r"www\.tibibox\.com",
-        r"www\.teraboxapp\.com",
+        # Known ad-wrapper/redirector domains (bot auto-unwraps these)
+        r"teraboxlinke\.com",
+        r"tera\.cybernewhub\.com",
     ]
 
     for pattern in patterns:
@@ -56,8 +54,8 @@ def extract_code_from_url(url: str) -> str | None:
     Returns:
         str: The extracted code, or None if the URL does not contain a code.
     """
-    pattern1 = r"/s/(\w+)"
-    pattern2 = r"surl=(\w+)"
+    pattern1 = r"/(?:s|v)/([A-Za-z0-9_-]+)"
+    pattern2 = r"surl=([A-Za-z0-9_-]+)"
 
     match = re.search(pattern1, url)
     if match:
@@ -199,7 +197,11 @@ async def download_file(
         OSError: If there is an error opening or writing to the file.
     """
     try:
-        response = requests.get(url, stream=True)
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+        }
+        response = requests.get(url, stream=True, headers=headers)
         response.raise_for_status()
         with open(filename, "wb") as file:
             for chunk in response.iter_content(chunk_size=1024):
@@ -227,7 +229,13 @@ def download_image_to_bytesio(url: str, filename: str) -> BytesIO | None:
         BytesIO: The image data as a BytesIO object, or None if the download failed.
     """
     try:
-        response = requests.get(url)
+        if not url or not isinstance(url, str):
+            return None
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+        }
+        response = requests.get(url, headers=headers)
         if response.status_code == 200:
             image_bytes = BytesIO(response.content)
             image_bytes.name = filename
