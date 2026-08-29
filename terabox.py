@@ -66,15 +66,64 @@ def get_data(url: str):
         print("JSON parse error:", e)
         return False
 
-    print("API RAW RESPONSE:", data)
+    print("API RAW RESPONSE:", str(data)[:500])
 
-    # -------- Validate Fields -------- #
-    fast_link = data.get("directlink")
+    # -------- Normalize response (supports multiple API formats) -------- #
+    #  Format A (classic):  {file_name, size, sizebytes, thumb, directlink}
+    #  Format B (wdzone):   {"✅ Status": "Success", "📜 Extracted Info":
+    #                         [{"📂 Title", "📏 Size", "🔽 Direct Download Link", ...}]}
+    file_name = None
+    size_str = None
+    size_bytes = 0
+    thumb = None
+    fast_link = None
+
+    if isinstance(data, dict):
+        # ---- Format A ----
+        fast_link = data.get("directlink") or data.get("direct_link")
+        if fast_link:
+            file_name = data.get("file_name")
+            size_str = data.get("size")
+            try:
+                size_bytes = int(data.get("sizebytes", 0))
+            except (TypeError, ValueError):
+                size_bytes = 0
+            thumb = data.get("thumb")
+
+        # ---- Format B (wdzone / emoji-key style) ----
+        if not fast_link:
+            info_list = None
+            for k, v in data.items():
+                if "Extracted Info" in str(k) and isinstance(v, list) and v:
+                    info_list = v
+                    break
+            if info_list:
+                item = info_list[0]
+                for k, v in item.items():
+                    ks = str(k)
+                    if "Title" in ks or "Name" in ks:
+                        file_name = v
+                    elif "Size" in ks:
+                        size_str = v
+                    elif "Direct Download" in ks or "Download Link" in ks:
+                        fast_link = v
+                    elif "Thumb" in ks:
+                        thumb = v
+
     if not fast_link:
         print("Missing direct link in API response")
         return False
 
-    size_bytes = int(data.get("sizebytes", 0))
+    # Parse "12.34 MB" style sizes to bytes if numeric size missing
+    if not size_bytes and size_str:
+        try:
+            num, _, unit = str(size_str).strip().partition(" ")
+            mult = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}.get(
+                unit.strip().upper(), 1
+            )
+            size_bytes = int(float(num) * mult)
+        except (ValueError, TypeError):
+            size_bytes = 0
 
     print("FAST LINK:", fast_link)
 
@@ -97,10 +146,10 @@ def get_data(url: str):
 
     # -------- Return structure expected by main.py -------- #
     return {
-        "file_name": data.get("file_name"),
-        "size": data.get("size") or get_formatted_size(size_bytes),
+        "file_name": file_name or "video.mp4",
+        "size": size_str or get_formatted_size(size_bytes),
         "sizebytes": size_bytes,
-        "thumb": data.get("thumb"),
+        "thumb": thumb,
 
         # final resolved downloadable url
         "direct_link": real_direct_url,

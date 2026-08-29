@@ -71,10 +71,12 @@ ADMIN_ID = ADMINS[0] if ADMINS else 0
 # ================== TERABOX API CONFIG ==================
 
 TERABOX_API_BASE = os.environ.get(
-    "TERABOX_API_BASE", "https://api.ntm.com/api/terabox"
+    "TERABOX_API_BASE", "https://wdzone-terabox-api.vercel.app/api"
 )
-TERABOX_API_TOKEN = os.environ.get("TERABOX_API_TOKEN", "NTMPASS")
+TERABOX_API_TOKEN = os.environ.get("TERABOX_API_TOKEN", "")
 
-TERABOX_API_TEMPLATE = (
-    f"{TERABOX_API_BASE}?key={TERABOX_API_TOKEN}&url={{url}}"
-)
+# If a token is configured, include it as ?key=; otherwise just pass the url.
+if TERABOX_API_TOKEN:
+    TERABOX_API_TEMPLATE = f"{TERABOX_API_BASE}?key={TERABOX_API_TOKEN}&url={{url}}"
+else:
+    TERABOX_API_TEMPLATE = f"{TERABOX_API_BASE}?url={{url}}"
