@@ -1,65 +1,14 @@
-import re
 import time
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import quote
 
 import requests
 
-from tools import get_formatted_size
-
-
-# ---------------- URL VALIDATION ---------------- #
-
-def check_url_patterns(url):
-    patterns = [
-        r"ww\.mirrobox\.com",
-        r"www\.nephobox\.com",
-        r"freeterabox\.com",
-        r"www\.freeterabox\.com",
-        r"1024tera\.com",
-        r"4funbox\.co",
-        r"www\.4funbox\.com",
-        r"mirrobox\.com",
-        r"nephobox\.com",
-        r"terabox\.app",
-        r"terabox\.com",
-        r"www\.terabox\.ap",
-        r"www\.terabox\.com",
-        r"www\.1024tera\.co",
-        r"www\.momerybox\.com",
-        r"teraboxapp\.com",
-        r"momerybox\.com",
-        r"tibibox\.com",
-        r"www\.tibibox\.com",
-        r"www\.teraboxapp\.com",
-    ]
-
-    for pattern in patterns:
-        if re.search(pattern, url):
-            return True
-
-    return False
-
-
-def get_urls_from_string(string: str) -> list[str]:
-    pattern = r"(https?://\S+)"
-    urls = re.findall(pattern, string)
-    urls = [url for url in urls if check_url_patterns(url)]
-    if not urls:
-        return []
-    return urls[0]
-
-
-def extract_surl_from_url(url: str) -> str | None:
-    parsed_url = urlparse(url)
-    query_params = parse_qs(parsed_url.query)
-    surl = query_params.get("surl", [])
-    return surl[0] if surl else False
-
-
-# ---------------- API SETTINGS ---------------- #
-
-NTM_API_TEMPLATE = (
-    "https://api.NTM.com/api/terabox?key=NTMPASS&url={url}"
+from config import TERABOX_API_TEMPLATE
+from tools import (  # noqa: F401  (re-exported for backwards compatibility)
+    check_url_patterns,
+    extract_surl_from_url,
+    get_formatted_size,
+    get_urls_from_string,
 )
 
 
@@ -92,11 +41,12 @@ def retry_request(method, url, attempts=3, delay=2, **kwargs):
 
 def get_data(url: str):
     """
-    Fetch Terabox file data via Aurixs API
-    Includes retry for API + redirect resolution
+    Fetch Terabox file data via the API configured in config.py
+    (TERABOX_API_BASE / TERABOX_API_TOKEN -> TERABOX_API_TEMPLATE).
+    Includes retry for API call + redirect resolution.
     """
 
-    api_url = AURIXS_API_TEMPLATE.format(url=url)
+    api_url = TERABOX_API_TEMPLATE.format(url=quote(url, safe=""))
 
     print("\nREQUESTING API:", api_url)
 
