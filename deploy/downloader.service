@@ -1,0 +1,17 @@
+[Unit]
+Description=Downloader - Personal TeraBox Downloader Telegram Bot
+After=network-online.target redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%i
+WorkingDirectory=/opt/downloader
+ExecStart=/opt/downloader/venv/bin/python3 /opt/downloader/main.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/downloader/downloader.log
+StandardError=append:/opt/downloader/downloader.log
+
+[Install]
+WantedBy=multi-user.target
